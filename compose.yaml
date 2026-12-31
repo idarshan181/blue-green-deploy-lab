@@ -1,0 +1,59 @@
+name: blue-green-deploy-lab
+
+# Long mount and port syntax on purpose: what is writable and what is published reads off the page.
+services:
+  controller:
+    container_name: bg-controller
+    image: bg-controller:latest
+    build: { context: server, target: controller }
+    pull_policy: build
+    networks: [bg-net]
+    # No ports: browsers reach the controller only through nginx on 127.0.0.1.
+    environment:
+      APP_IMAGE: bg-app:latest
+      DOCKER_NETWORK: bg-net
+      NGINX_CONTAINER: bg-nginx
+      NGINX_URL: http://nginx/api/data
+      CONTROLLER_URL: http://controller:8080
+      UPSTREAM_DIR: /nginx/conf.d
+      HEALTH_INTERVAL_SEC: ${HEALTH_INTERVAL_SEC:-3}
+      HEALTH_MAX_ATTEMPTS: ${HEALTH_MAX_ATTEMPTS:-3}
+      HEALTH_TIMEOUT_SEC: ${HEALTH_TIMEOUT_SEC:-3}
+      MONITOR_SECONDS: ${MONITOR_SECONDS:-30}
+    volumes:
+      # Local development only: whoever holds this socket controls the whole Docker host.
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+      - type: bind
+        source: ./nginx/conf.d
+        target: /nginx/conf.d
+
+  nginx:
+    container_name: bg-nginx
+    image: nginx:1.27-alpine
+    networks: [bg-net]
+    depends_on:
+      controller: { condition: service_healthy }
+    ports:
+      - host_ip: 127.0.0.1
+        published: "${HOST_PORT:-8007}"
+        target: 80
+    volumes:
+      - { type: bind, source: ./viz, target: /usr/share/nginx/html, read_only: true }
+      - { type: bind, source: ./nginx/nginx.conf, target: /etc/nginx/nginx.conf, read_only: true }
+      - { type: bind, source: ./nginx/conf.d, target: /etc/nginx/conf.d, read_only: true }
+    healthcheck:
+      test: [CMD, wget, -qO-, "http://127.0.0.1/api/state"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  # Only built, never started: the controller launches containers from this image itself.
+  app-image:
+    image: bg-app:latest
+    build: { context: server, target: app }
+    profiles: [build]
+
+networks:
+  bg-net: { name: bg-net }

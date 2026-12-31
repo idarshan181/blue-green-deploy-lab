@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blue-green lab</title>
+  <link rel="stylesheet" href="/vendor/codemirror/codemirror.min.css" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-row">
+      <hgroup class="title">
+        <h1>Blue-green lab</h1>
+        <p class="title-sub">One line carries all the traffic. Ship to the idle line, let it prove it is healthy, then nginx swings every request across.</p>
+      </hgroup>
+      <div id="stagebar" class="stagebar" data-testid="progress" hidden>
+        <output id="stageText" class="stagebar-text">Idle</output>
+        <div class="stagebar-rail"><div id="stageFill" class="stagebar-fill"></div></div>
+      </div>
+      <p id="countdown" class="countdown" data-testid="monitor" hidden>
+        <span>Watching</span> <b id="countdownValue">0s</b>
+      </p>
+    </div>
+  </header>
+
+  <main class="board">
+    <article class="slab zone-release">
+      <header class="slab-top">
+        <h2>Next release</h2>
+        <em id="dirtyFlag" class="dirty" data-testid="unsaved" hidden>Not live</em>
+      </header>
+      <div class="manifest-box" data-testid="editor">
+        <textarea id="manifest" aria-label="Release manifest, JSON"></textarea>
+      </div>
+      <fieldset class="tries">
+        <legend class="caption">Try a change</legend>
+        <button id="tryGreeting" class="try" data-testid="preset-v2" type="button">Version 2 greeting</button>
+        <button id="tryFailing" class="try" data-testid="preset-broken" type="button">Failing health (500)</button>
+        <button id="tryWarmup" class="try" data-testid="preset-slow" type="button">8 s warm-up</button>
+        <button id="tryErrors" class="try" data-testid="preset-flaky" type="button">20% request errors</button>
+      </fieldset>
+      <menu class="trio">
+        <li><button id="doReset" class="act act-quiet" data-testid="reset" type="button">Reset</button></li>
+        <li><button id="doRollback" class="act act-line" data-testid="rollback" type="button" disabled>Rollback</button></li>
+        <li><button id="doRestart" class="act act-warn" data-testid="restart" type="button">Restart</button></li>
+      </menu>
+      <button id="doDeploy" class="act act-solid act-wide" data-testid="deploy" type="button">Deploy</button>
+      <div id="releaseAsk"></div>
+      <p id="outcome" class="outcome" data-testid="status" role="status"></p>
+    </article>
+
+    <article class="slab zone-fleet">
+      <header class="slab-top"><h2>Containers</h2></header>
+      <div id="fleet" class="fleet"></div>
+    </article>
+
+    <article class="slab zone-log">
+      <header class="slab-top">
+        <h2>Event log</h2>
+        <select id="logSource" class="picker" data-testid="log-filter" aria-label="Show log lines from">
+          <option value="all">Every instance</option>
+        </select>
+      </header>
+      <div id="logFeed" class="logfeed" data-testid="logs" role="log" aria-live="off" aria-label="Event log" tabindex="0"></div>
+    </article>
+
+    <article class="slab zone-probe">
+      <header class="slab-top">
+        <h2>Test client</h2>
+        <strong id="link" class="tag is-good" data-testid="conn">Ready</strong>
+      </header>
+
+      <figure id="linemap" class="linemap" data-live="blue">
+        <figcaption class="sides">
+          <span id="sideBlue" class="side"><span class="side-role">Program</span><mark class="onair">On air</mark></span>
+          <span id="sideGreen" class="side"><span class="side-role">Preview</span><mark class="onair">On air</mark></span>
+        </figcaption>
+        <div class="linemap-row">
+          <b id="endBlue" class="terminus terminus-blue serving">Blue</b>
+          <div id="track" class="track">
+            <i class="leg leg-blue"></i>
+            <i class="leg leg-green"></i>
+            <span class="junction">
+              <span class="junction-ring"></span>
+              <span class="junction-name">nginx</span>
+              <span class="junction-take">Take</span>
+            </span>
+            <span class="packet" data-testid="route-dot" data-env="blue"></span>
+          </div>
+          <b id="endGreen" class="terminus terminus-green">Green</b>
+        </div>
+      </figure>
+
+      <div class="history-top">
+        <h3>Last 30 responses</h3>
+        <span id="verdict" class="verdict" data-state="idle">Nothing sent yet</span>
+      </div>
+      <div id="history" class="history" data-testid="squares" role="img" aria-label="Last 30 responses, oldest first"></div>
+      <ul class="key" aria-hidden="true">
+        <li><i class="swatch swatch-blue"></i>Blue</li>
+        <li><i class="swatch swatch-green"></i>Green</li>
+        <li><i class="swatch swatch-error"></i>Failed</li>
+      </ul>
+
+      <dl class="readout">
+        <div class="readout-full"><dt>Answered by</dt><dd id="gotInstance">—</dd></div>
+        <div><dt>Release</dt><dd id="gotVersion">—</dd></div>
+        <div><dt>Line</dt><dd id="gotEnv">—</dd></div>
+        <div class="readout-big"><dt>Status</dt><dd id="gotCode">—</dd></div>
+        <div class="readout-big"><dt>Took</dt><dd id="gotTime">—</dd></div>
+      </dl>
+
+      <div class="probe-acts">
+        <button id="fireOnce" class="act act-solid" data-testid="send" type="button">Send one request</button>
+        <label class="toggle">
+          <input id="fireAuto" data-testid="auto" type="checkbox" role="switch" />
+          <span class="toggle-track" aria-hidden="true"></span>
+          Every 2.5 s
+        </label>
+      </div>
+      <h3 class="caption">Latest reply body</h3>
+      <pre id="reply" class="reply" tabindex="0">{}</pre>
+    </article>
+  </main>
+
+  <script src="/vendor/codemirror/codemirror.min.js"></script>
+  <script src="/vendor/codemirror/mode/javascript/javascript.min.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
